@@ -65,6 +65,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .time{font-size:clamp(56px,7vw,92px);font-weight:300;line-height:.95;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .date{color:var(--dim);font-size:15px;text-align:right}
 .date span{display:block;color:var(--ink);font-size:17px}
+.date .tag{color:var(--acc);font-size:13px;font-weight:600;letter-spacing:.04em;margin-bottom:8px;padding:4px 10px;border:1px solid #1f3b35;border-radius:999px;display:inline-block}
 .music{display:flex;flex-direction:column;padding:22px}
 .np{display:flex;gap:18px;align-items:center}
 .art{width:clamp(96px,11vw,150px);aspect-ratio:1;border-radius:18px;background:linear-gradient(135deg,#123 0%,#0a2a24 100%);flex:none;overflow:hidden;display:grid;place-items:center}
@@ -152,7 +153,7 @@ ol li{margin:4px 0}
   <aside class="side">
     <section class="card clock">
       <div class="time" id="time">--:--</div>
-      <div class="date"><span id="day"></span><span id="dt" style="color:var(--dim);font-size:15px"></span></div>
+      <div class="date"><span class="tag">Danny’s B200d</span><span id="day"></span><span id="dt" style="color:var(--dim);font-size:15px"></span></div>
     </section>
     <section class="card music" id="music"></section>
   </aside>
