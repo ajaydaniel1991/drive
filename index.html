@@ -111,6 +111,18 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .sheet .row{margin-top:22px;justify-content:flex-end}
 ol{padding-left:20px;color:var(--dim);font-size:14px;margin:8px 0}
 ol li{margin:4px 0}
+.jam{display:flex;align-items:center;gap:14px;padding:10px 12px;margin:0 0 12px;border-radius:16px;background:#0f1a18;border:1px solid #1f3b35;text-align:left;width:100%}
+.jam .qr{width:76px;height:76px;flex:none;background:#fff;border-radius:10px;padding:4px;display:grid;place-items:center}
+.jam .qr svg,.bigqr svg{width:100%;height:100%;display:block}
+.jam b{display:block;font-weight:600;font-size:16px}
+.jam small{display:block;color:var(--dim);font-size:13px}
+.next{margin:0 0 12px;font-size:13px;color:var(--dim)}
+.next div{color:var(--ink);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
+.bigqr{width:min(62vh,420px);aspect-ratio:1;background:#fff;border-radius:22px;padding:14px;margin:8px auto 14px}
+.seg{display:flex;gap:8px;margin-top:6px}
+.seg button{flex:1;height:50px;border-radius:14px;border:1px solid var(--line);font-size:15px}
+.seg button.on{border-color:var(--acc);color:var(--acc)}
+#jamshow{text-align:center}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -162,9 +174,34 @@ ol li{margin:4px 0}
   <p id="signout" style="display:none;margin-top:18px"><button class="btn alt" id="sout" type="button">Disconnect Spotify</button></p>
 </div></div>
 
+<div class="sheet" id="jsheet"><div class="box">
+  <div id="jamsetup">
+    <h2>Passengers Add Music</h2>
+    <p>Passengers scan a code with their phone, join your Spotify Jam with their own Spotify account, and add songs. Everything still plays from this iPad through the car stereo.</p>
+    <ol>
+      <li>In the Spotify app on this iPad, start playing anything.</li>
+      <li>Tap the devices button at the bottom of Now Playing, then Start a Jam.</li>
+      <li>Tap Invite, then Copy link, and paste it below.</li>
+    </ol>
+    <label for="jlink">Jam invite link</label>
+    <div class="copy"><input id="jlink" placeholder="Paste the link from Spotify" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn alt" id="jpaste" type="button">Paste</button></div>
+    <label>Keep the code on screen for</label>
+    <div class="seg" id="jdur"><button type="button" data-d="trip" class="on">This trip</button><button type="button" data-d="day">Today</button></div>
+    <div class="row"><a class="btn alt" href="https://open.spotify.com/">Open Spotify</a><button class="btn alt" id="jclose" type="button">Close</button><button class="btn" id="jsave" type="button">Show code</button></div>
+  </div>
+  <div id="jamshow" style="display:none">
+    <h2>Scan To Add Songs</h2>
+    <p>Open the phone camera, scan, then choose to join in person. Free Spotify accounts can join in person.</p>
+    <div class="bigqr" id="bigqr"></div>
+    <p id="jexp"></p>
+    <div class="row" style="justify-content:center"><button class="btn alt" id="jend" type="button">Remove code</button><button class="btn alt" id="jnew" type="button">New link</button><button class="btn" id="jdone" type="button">Done</button></div>
+  </div>
+</div></div>
+
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="qrcode.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -325,14 +362,15 @@ const IC={
   play:'<svg viewBox="0 0 24 24"><path d="M7 4v16l14-8z"/></svg>',
   pause:'<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
   shuf:'<svg viewBox="0 0 24 24"><path d="M17 3l4 4-4 4V8h-2.6l-7 9H3v-2h3.4l7-9H17zM3 7h4.4l2.3 3-1.3 1.6L6.4 9H3zm14 8v-3l4 4-4 4v-3h-3.6l-2.2-2.8 1.3-1.6 1.9 2.4z"/></svg>',
+  ppl:'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#3ef2c8" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.2c2.8-.2 5 1.9 5 4.8"/></svg>',
   note:'<svg viewBox="0 0 24 24" fill="#3ef2c8"><path d="M9 3v11.3A4 4 0 1 0 11 18V8h8V3z"/></svg>',
   gear:'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#7d8996" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 14H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>'
 };
-let st=null,lists=null,pollT=null,busy=false;
+let st=null,lists=null,pollT=null,busy=false,queue=[],qAt=0;
 const mmss=ms=>{const s=Math.max(0,Math.floor(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 function drawConnect(){
-  $('music').innerHTML=`<div class="connect">${IC.note}<div style="font-size:24px;font-weight:600">Music</div><p>Connect Spotify once to see what's playing and control it from here. Or just open the Spotify app.</p><div class="row"><button class="btn" id="mconn">Connect Spotify</button><a class="btn alt" href="https://open.spotify.com/">Open Spotify</a></div></div>`;
-  $('mconn').onclick=openSheet;
+  $('music').innerHTML=`<div class="connect">${IC.note}<div style="font-size:24px;font-weight:600">Music</div><p>Connect Spotify once to see what's playing and control it from here. Or just open the Spotify app.</p><div class="row"><button class="btn" id="mconn">Connect Spotify</button><a class="btn alt" href="https://open.spotify.com/">Open Spotify</a><button class="btn alt" id="mjam">Passengers</button></div>${jamStrip()}</div>`;
+  $('mconn').onclick=openSheet;$('mjam').onclick=openJam;bindStrip();
 }
 function drawPlayer(){
   const it=st?.item;const img=it?.album?.images?.[1]?.url||it?.album?.images?.[0]?.url||it?.images?.[0]?.url;
@@ -345,7 +383,7 @@ function drawPlayer(){
         <div class="artist">${esc(it?(it.artists||[]).map(a=>a.name).join(', ')||it.show?.name||'':'Pick a playlist below or open Spotify')}</div>
         <div class="dev">${st?.device?esc('Playing on '+st.device.name):''}</div>
       </div>
-      <button id="mset" aria-label="Spotify settings" style="align-self:flex-start;width:44px;height:44px;display:grid;place-items:center">${IC.gear}</button>
+      <div style="align-self:flex-start;display:flex;flex-direction:column;gap:4px"><button id="mjam" aria-label="Passengers add music" style="width:44px;height:44px;display:grid;place-items:center">${IC.ppl}</button><button id="mset" aria-label="Spotify settings" style="width:44px;height:44px;display:grid;place-items:center">${IC.gear}</button></div>
     </div>
     <div class="bar"><i id="prog"></i></div>
     <div class="times"><span id="tpos">0:00</span><span>${it?mmss(it.duration_ms):'0:00'}</span></div>
@@ -356,8 +394,9 @@ function drawPlayer(){
       <button id="cnext" aria-label="Next">${IC.next}</button>
       <a class="sm" href="https://open.spotify.com/" aria-label="Open Spotify app" style="width:64px;height:64px;display:grid;place-items:center"><svg viewBox="0 0 24 24" style="width:24px;height:24px;fill:#7d8996"><path d="M14 3h7v7h-2V6.4l-8.3 8.3-1.4-1.4L17.6 5H14zM5 5h6v2H5v12h12v-6h2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg></a>
     </div>
+    ${jamStrip()}<div class="next"${queue.length?'':' hidden'}>Up next${queue.map(q=>`<div>${esc(q)}</div>`).join('')}</div>
     <div class="lists"><h3>Your playlists</h3><div class="grid" id="grid">${drawLists()}</div></div>`;
-  $('mset').onclick=openSheet;
+  $('mset').onclick=openSheet;$('mjam').onclick=openJam;bindStrip();
   $('cpp').onclick=()=>cmd(playing?'PUT':'PUT',playing?'/me/player/pause':'/me/player/play');
   $('cnext').onclick=()=>cmd('POST','/me/player/next');
   $('cprev').onclick=()=>cmd('POST','/me/player/previous');
@@ -382,7 +421,8 @@ async function poll(){
   try{
     const s=await api('/me/player?additional_types=episode');
     st=s;base=s?.progress_ms||0;baseAt=Date.now();
-    const key=[s?.item?.id,s?.is_playing,s?.shuffle_state,s?.device?.id,!!lists].join('|');
+    if(Date.now()-qAt>9000){qAt=Date.now();try{const q=await api('/me/player/queue');queue=(q?.queue||[]).slice(0,3).map(x=>x.name+(x.artists?' · '+x.artists.map(a=>a.name).join(', '):''))}catch(e){queue=[]}}
+    const key=[s?.item?.id,s?.is_playing,s?.shuffle_state,s?.device?.id,!!lists,queue.join(),jamUrl()].join('|');
     if(key!==lastKey||!$('prog')){lastKey=key;drawPlayer()}else prog();
   }catch(e){
     if(e.status===401){drawConnect();clearInterval(pollT);pollT=null}
@@ -416,6 +456,28 @@ async function playList(uri){
 function noDevice(){toast('Open the Spotify app once and play anything, then come back here')}
 function startSpotify(){if(pollT)return;poll();loadLists();pollT=setInterval(poll,3000)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&store.get('tok',null))poll()});
+
+/* passengers: Spotify Jam QR */
+let jamDur='trip';
+function jamUrl(){const j=store.get('jam',null);if(!j)return '';if(Date.now()>j.until){store.del('jam');return ''}return j.url}
+function okJam(u){try{const x=new URL(u.trim());return x.protocol==='https:'&&/(^|\.)(spotify\.com|spotify\.link)$/i.test(x.hostname)}catch(e){return false}}
+function qrSvg(u){try{const q=qrcode(0,'M');q.addData(u);q.make();return q.createSvgTag({cellSize:8,margin:2,scalable:true})}catch(e){return ''}}
+function jamStrip(){const u=jamUrl();if(!u)return '';return `<button class="jam" id="jstrip"><span class="qr">${qrSvg(u)}</span><span><b>Jam is on</b><small>Passengers scan to add songs. Tap to enlarge.</small></span></button>`}
+function bindStrip(){const s=$('jstrip');if(s)s.onclick=openJam}
+function endOfDay(){const d=new Date();d.setHours(23,59,59,0);return d.getTime()}
+function showJam(){
+  const u=jamUrl();$('jamsetup').style.display=u?'none':'block';$('jamshow').style.display=u?'block':'none';
+  if(u){$('bigqr').innerHTML=qrSvg(u);const j=store.get('jam',{});$('jexp').textContent=j.dur==='day'?'Stays on screen until midnight. The Jam itself ends when you end it in Spotify.':'Stays on screen for this trip, up to 12 hours. The Jam itself ends when you end it in Spotify.'}
+}
+function openJam(){$('jlink').value='';showJam();$('jsheet').classList.add('open')}
+function refreshMusic(){lastKey='';if(store.get('tok',null))poll();else drawConnect()}
+$('jdur').querySelectorAll('button').forEach(b=>b.onclick=()=>{jamDur=b.dataset.d;$('jdur').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))});
+$('jpaste').onclick=async()=>{try{$('jlink').value=await navigator.clipboard.readText()}catch(e){toast('Press and hold the box, then tap Paste')}};
+$('jsave').onclick=()=>{const u=$('jlink').value.trim();if(!okJam(u)){toast('Paste the Jam invite link copied from Spotify');return}store.set('jam',{url:u,dur:jamDur,until:jamDur==='day'?endOfDay():Date.now()+12*3600e3});showJam();refreshMusic()};
+$('jclose').onclick=$('jdone').onclick=()=>$('jsheet').classList.remove('open');
+$('jend').onclick=()=>{store.del('jam');$('jsheet').classList.remove('open');refreshMusic();toast('Code removed. End the Jam in Spotify too if you are done.')};
+$('jnew').onclick=()=>{store.del('jam');showJam();refreshMusic()};
+setInterval(()=>{if(document.getElementById('jstrip')&&!jamUrl())refreshMusic()},60000);
 
 /* sheet */
 function openSheet(){$('cid').value=store.get('cid','');$('signout').style.display=store.get('tok',null)?'block':'none';$('sheet').classList.add('open')}
