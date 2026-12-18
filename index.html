@@ -402,7 +402,7 @@ function navShow(on){
 async function startNav(){
   if(!dest)return;
   say('Starting route guidance',true);
-  if(!pos&&SIM){const c=map.getCenter();pos=[c.lat,c.lng]}
+  if(!pos&&SIM)pos=[dest.lat-0.018,dest.lng-0.012]
   if(!pos){toast('Drive needs your location for guidance. Allow location for this app in iPad Settings.');return}
   nav={k:1,seg:0,along:0,off:0,said:{},lastRe:0,arrived:false};
   navShow(true);$('nd').textContent='';$('nt').textContent='Finding the route…';$('nic').innerHTML='';
