@@ -260,6 +260,7 @@ function applyPos(lat,lng,heading,acc){
 }
 function setFollow(v){follow=v;$('follow').classList.toggle('on',v);if(v&&pos)map.setView(pos,Math.max(map.getZoom(),15))}
 map.on('dragstart',()=>setFollow(false));
+map.on('contextmenu',e=>{if(!nav)pick({name:'Dropped pin',lat:e.latlng.lat,lng:e.latlng.lng})});
 $('follow').onclick=()=>setFollow(true);
 if('geolocation' in navigator){
   navigator.geolocation.watchPosition(p=>{
@@ -274,15 +275,26 @@ const res=$('results');
 $('q').addEventListener('input',()=>{const v=$('q').value.trim();$('clr').style.display=v?'grid':'none';clearTimeout(sT);if(v.length<3){res.style.display='none';return}sT=setTimeout(()=>search(v),650)});
 $('sform').addEventListener('submit',e=>{e.preventDefault();const v=$('q').value.trim();if(v)search(v);$('q').blur()});
 $('clr').onclick=()=>{$('q').value='';$('clr').style.display='none';res.style.display='none'};
+function showResults(j){
+  if(!j.length){res.innerHTML='<button disabled><b>No places found</b><small>Try a town name or landmark</small></button>';res.style.display='block';return}
+  res.innerHTML=j.map((p,i)=>`<button data-i="${i}"><b>${esc(p.name)}</b><small>${esc(p.sub)}</small></button>`).join('');
+  res.style.display='block';
+  res.querySelectorAll('button[data-i]').forEach(b=>b.onclick=()=>{const p=j[+b.dataset.i];res.style.display='none';$('q').blur();pick({name:p.name,lat:p.lat,lng:p.lng})});
+}
+async function photon(v,lat,lng){
+  const r=await fetch('https://photon.komoot.io/api/?limit=7&lang=en&q='+encodeURIComponent(v)+'&lat='+lat+'&lon='+lng);const j=await r.json();
+  return (j.features||[]).filter(f=>f.properties?.countrycode==='IN').map(f=>{const q=f.properties;return {name:q.name||q.street||q.city||'Place',sub:[q.street,q.city,q.state].filter(Boolean).join(', '),lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0]}});
+}
 async function search(v){
+  const ll=v.match(/^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/);
+  if(ll){res.style.display='none';$('q').blur();pick({name:'Dropped pin',lat:+ll[1],lng:+ll[2]});return}
   const c=pos||map.getCenter();const lat=c.lat??c[0],lng=c.lng??c[1];
   const u='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=7&countrycodes=in&q='+encodeURIComponent(v)+'&viewbox='+[lng-1.5,lat+1.5,lng+1.5,lat-1.5].join(',');
   try{
-    const r=await fetch(u,{headers:{'Accept-Language':'en'}});const j=await r.json();
-    if(!j.length){res.innerHTML='<button disabled><b>No places found</b><small>Try a town name or landmark</small></button>';res.style.display='block';return}
-    res.innerHTML=j.map((p,i)=>`<button data-i="${i}"><b>${esc(p.name||p.display_name.split(',')[0])}</b><small>${esc(p.display_name)}</small></button>`).join('');
-    res.style.display='block';
-    res.querySelectorAll('button[data-i]').forEach(b=>b.onclick=()=>{const p=j[+b.dataset.i];res.style.display='none';$('q').blur();pick({name:p.name||p.display_name.split(',')[0],lat:+p.lat,lng:+p.lon})});
+    let out;
+    try{const r=await fetch(u,{headers:{'Accept-Language':'en'}});if(!r.ok)throw 0;const j=await r.json();out=j.map(p=>({name:p.name||p.display_name.split(',')[0],sub:p.display_name,lat:+p.lat,lng:+p.lon}))}
+    catch(e){out=await photon(v,lat,lng)}
+    showResults(out);
   }catch(e){toast('Search needs internet. Check the iPad hotspot.')}
 }
 
