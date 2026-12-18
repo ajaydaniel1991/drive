@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drive</title>
+<meta name="description" content="A Minimal, Futuristic In-Car Dashboard For iPad: A Live Dark Map With Destination Search And Routing, Spotify Now Playing With Controls And Playlists, And A Large Clock.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Drive">
+<meta name="theme-color" content="#06080b">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#06080b;--panel:#0d1117;--line:#1c232d;--ink:#eef3f7;--dim:#7d8996;--acc:#3ef2c8;--acc2:#1a8f7a;--warn:#ff6b6b;--r:22px}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Sora,system-ui,-apple-system,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1.75fr) minmax(330px,1fr);gap:14px;padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+@media (orientation:portrait){.app{grid-template-columns:1fr;grid-template-rows:minmax(0,1.3fr) minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);position:relative;overflow:hidden}
+/* map */
+#mapwrap{display:flex;flex-direction:column}
+#map{flex:1;background:#0b0e12}
+.leaflet-container{background:#0b0e12;font-family:inherit}
+.leaflet-control-attribution{background:rgba(6,8,11,.6)!important;color:#55606c!important;font-size:10px!important}
+.leaflet-control-attribution a{color:#6f7c89!important}
+.leaflet-control-zoom{display:none}
+.me{width:26px;height:26px;border-radius:50%;background:var(--acc);border:4px solid #06080b;box-shadow:0 0 0 8px rgba(62,242,200,.18),0 0 24px rgba(62,242,200,.6)}
+.dest{width:18px;height:18px;border-radius:50%;background:#fff;border:4px solid #06080b;box-shadow:0 0 0 6px rgba(255,255,255,.15)}
+.mapbar{position:absolute;z-index:500;left:14px;right:14px;top:14px;display:flex;gap:10px}
+.search{flex:1;display:flex;align-items:center;gap:10px;background:rgba(10,13,18,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:18px;padding:0 8px 0 18px;height:60px}
+.search input{flex:1;background:none;border:0;outline:0;font-size:18px}
+.search input::placeholder{color:var(--dim)}
+.iconbtn{width:60px;height:60px;border-radius:18px;display:grid;place-items:center;background:rgba(10,13,18,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);flex:none}
+.iconbtn svg{width:26px;height:26px;stroke:var(--ink);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.iconbtn.on svg{stroke:var(--acc)}
+.search .iconbtn{width:46px;height:46px;border:0;background:none}
+.results{position:absolute;z-index:600;left:14px;right:88px;top:82px;background:rgba(10,13,18,.95);border:1px solid var(--line);border-radius:18px;overflow:auto;max-height:60%;display:none}
+.results button{display:block;width:100%;text-align:left;padding:14px 18px;border-bottom:1px solid var(--line)}
+.results button:last-child{border:0}
+.results b{display:block;font-weight:400;font-size:17px}
+.results small{color:var(--dim);font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.places{position:absolute;z-index:500;left:14px;right:14px;bottom:14px;display:flex;gap:10px;overflow-x:auto;scrollbar-width:none}
+.places::-webkit-scrollbar{display:none}
+.chip{flex:none;height:52px;padding:0 20px;border-radius:16px;background:rgba(10,13,18,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);font-size:16px;white-space:nowrap}
+.chip.add{color:var(--dim)}
+.trip{position:absolute;z-index:550;left:14px;right:14px;bottom:14px;display:none;align-items:center;gap:14px;background:rgba(10,13,18,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:20px;padding:12px 12px 12px 22px}
+.trip .t{flex:1;min-width:0}
+.trip .n{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trip .m{color:var(--dim);font-size:14px}
+.trip .m em{font-style:normal;color:var(--acc)}
+.go{height:58px;padding:0 26px;border-radius:16px;background:var(--acc);color:#04120e;font-weight:600;font-size:17px;flex:none}
+.ghost{height:58px;padding:0 18px;border-radius:16px;border:1px solid var(--line);flex:none;font-size:15px}
+/* right column */
+.side{display:grid;grid-template-rows:auto minmax(0,1fr);gap:14px}
+.clock{padding:22px 26px;display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.time{font-size:clamp(56px,7vw,92px);font-weight:300;line-height:.95;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.date{color:var(--dim);font-size:15px;text-align:right}
+.date span{display:block;color:var(--ink);font-size:17px}
+.music{display:flex;flex-direction:column;padding:22px}
+.np{display:flex;gap:18px;align-items:center}
+.art{width:clamp(96px,11vw,150px);aspect-ratio:1;border-radius:18px;background:linear-gradient(135deg,#123 0%,#0a2a24 100%);flex:none;overflow:hidden;display:grid;place-items:center}
+.art img{width:100%;height:100%;object-fit:cover;display:block}
+.art svg{width:42%;opacity:.5}
+.meta{min-width:0;flex:1}
+.title{font-size:22px;font-weight:600;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.artist{color:var(--dim);font-size:16px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dev{color:var(--acc);font-size:13px;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:4px;border-radius:4px;background:var(--line);margin:20px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc);border-radius:4px;transition:width .9s linear}
+.times{display:flex;justify-content:space-between;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.ctrls{display:flex;justify-content:center;align-items:center;gap:clamp(10px,2vw,26px);margin:10px 0 14px}
+.ctrls button{width:64px;height:64px;border-radius:50%;display:grid;place-items:center}
+.ctrls svg{width:30px;height:30px;fill:var(--ink)}
+.ctrls .pp{width:84px;height:84px;background:var(--ink)}
+.ctrls .pp svg{fill:#06080b;width:34px;height:34px}
+.ctrls .sm svg{width:24px;height:24px;fill:var(--dim)}
+.ctrls .sm.on svg{fill:var(--acc)}
+.lists{flex:1;min-height:0;display:flex;flex-direction:column}
+.lists h3{margin:0 0 10px;font-size:13px;font-weight:400;color:var(--dim)}
+.grid{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;align-content:start;scrollbar-width:none}
+.grid::-webkit-scrollbar{display:none}
+.pl{display:flex;align-items:center;gap:10px;padding:8px;border-radius:14px;background:#111720;border:1px solid var(--line);text-align:left;min-height:60px}
+.pl img,.pl i{width:44px;height:44px;border-radius:9px;flex:none;object-fit:cover;background:#18202b}
+.pl span{font-size:14px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.connect{flex:1;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:12px}
+.connect p{margin:0;color:var(--dim);font-size:15px;max-width:34ch}
+.btn{height:54px;padding:0 22px;border-radius:16px;background:var(--ink);color:#06080b;font-weight:600;font-size:16px;display:inline-flex;align-items:center;gap:10px;text-decoration:none}
+.btn.alt{background:none;color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.toast{position:fixed;z-index:2000;left:50%;bottom:max(26px,env(safe-area-inset-bottom));transform:translate(-50%,40px);opacity:0;background:#151c26;border:1px solid var(--line);border-radius:16px;padding:14px 20px;font-size:15px;transition:.3s;max-width:90vw;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+/* sheet */
+.sheet{position:fixed;inset:0;z-index:1500;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:20px}
+.sheet.open{display:flex}
+.sheet .box{width:min(560px,100%);max-height:90%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:26px}
+.sheet h2{margin:0 0 6px;font-size:22px;font-weight:600}
+.sheet p{color:var(--dim);font-size:14px;margin:6px 0 14px}
+.sheet label{display:block;font-size:13px;color:var(--dim);margin:16px 0 6px}
+.sheet input{width:100%;height:54px;border-radius:14px;border:1px solid var(--line);background:#080b0f;padding:0 16px;font-size:16px;outline:0}
+.copy{display:flex;gap:8px}
+.copy code{flex:1;background:#080b0f;border:1px solid var(--line);border-radius:14px;padding:15px 14px;font-size:13px;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.sheet .row{margin-top:22px;justify-content:flex-end}
+ol{padding-left:20px;color:var(--dim);font-size:14px;margin:8px 0}
+ol li{margin:4px 0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <section class="card" id="mapwrap">
+    <div id="map"></div>
+    <div class="mapbar">
+      <form class="search" id="sform" autocomplete="off">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7d8996" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="q" type="search" placeholder="Where to?" enterkeyhint="search">
+        <button type="button" class="iconbtn" id="clr" aria-label="Clear" style="display:none"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </form>
+      <button class="iconbtn on" id="follow" aria-label="Follow my location"><svg viewBox="0 0 24 24"><path d="M12 2 4.5 20.3l.7.7L12 18l6.8 3 .7-.7z"/></svg></button>
+    </div>
+    <div class="results" id="results"></div>
+    <div class="places" id="places"></div>
+    <div class="trip" id="trip">
+      <div class="t"><div class="n" id="tname"></div><div class="m" id="tmeta"></div></div>
+      <button class="ghost" id="tsave">Save</button>
+      <button class="ghost" id="tclose" aria-label="End route">End</button>
+      <button class="go" id="tgo">Go</button>
+    </div>
+  </section>
+
+  <aside class="side">
+    <section class="card clock">
+      <div class="time" id="time">--:--</div>
+      <div class="date"><span id="day"></span><span id="dt" style="color:var(--dim);font-size:15px"></span></div>
+    </section>
+    <section class="card music" id="music"></section>
+  </aside>
+</div>
+
+<div class="sheet" id="sheet"><div class="box">
+  <h2>Connect Spotify</h2>
+  <p>This app controls the Spotify app on your iPad, so music plays through whatever the iPad is connected to, like your car stereo. It needs Spotify Premium and a free Spotify developer key, made once.</p>
+  <ol>
+    <li>On developer.spotify.com, sign in and open Dashboard, then Create app.</li>
+    <li>Give it any name. Tick Web API.</li>
+    <li>Paste this exact address under Redirect URIs, then save:</li>
+  </ol>
+  <div class="copy"><code id="redir"></code><button class="btn alt" id="copyr" type="button">Copy</button></div>
+  <label for="cid">Client ID from that app's settings</label>
+  <input id="cid" placeholder="32 letters and numbers" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <div class="row"><button class="btn alt" id="scancel" type="button">Close</button><button class="btn" id="ssave" type="button">Connect</button></div>
+  <label for="pcode">If Spotify showed you a code instead of coming back here, paste it</label>
+  <div class="copy"><input id="pcode" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Sign-in code"><button class="btn alt" id="pgo" type="button">Use code</button></div>
+  <p id="signout" style="display:none;margin-top:18px"><button class="btn alt" id="sout" type="button">Disconnect Spotify</button></p>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem('drive.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('drive.'+k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem('drive.'+k)}catch(e){}}};
+let toastT;
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3200)}
+
+/* ---------- clock ---------- */
+function tick(){
+  const d=new Date();
+  $('time').textContent=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}).replace(/\s?[AP]M/i,'');
+  $('day').textContent=d.toLocaleDateString([], {weekday:'long'});
+  $('dt').textContent=d.toLocaleDateString([], {day:'numeric',month:'long'})+' · '+(d.getHours()<12?'AM':'PM');
+}
+tick();setInterval(tick,5000);
+
+/* ---------- keep screen awake ---------- */
+let lock=null;
+async function wake(){try{if('wakeLock' in navigator&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}}catch(e){}}
+document.addEventListener('pointerdown',wake,{once:true});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});
+
+/* ---------- map ---------- */
+const last=store.get('last',null);
+const map=L.map('map',{zoomControl:false,attributionControl:true}).setView(last||[11.0,78.0],last?15:7);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20,attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+const meIcon=L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[26,26],iconAnchor:[13,13]});
+const destIcon=L.divIcon({className:'',html:'<div class="dest"></div>',iconSize:[18,18],iconAnchor:[9,9]});
+let me=null,pos=null,follow=true,dest=null,destM=null,route=null;
+function setFollow(v){follow=v;$('follow').classList.toggle('on',v);if(v&&pos)map.setView(pos,Math.max(map.getZoom(),15))}
+map.on('dragstart',()=>setFollow(false));
+$('follow').onclick=()=>setFollow(true);
+if('geolocation' in navigator){
+  navigator.geolocation.watchPosition(p=>{
+    pos=[p.coords.latitude,p.coords.longitude];store.set('last',pos);
+    if(!me)me=L.marker(pos,{icon:meIcon,interactive:false,zIndexOffset:1000}).addTo(map);else me.setLatLng(pos);
+    if(follow&&!route)map.panTo(pos,{animate:true});
+  },e=>{if(e.code===1)toast('Allow location for this app in iPad Settings to see where you are')},{enableHighAccuracy:true,maximumAge:3000,timeout:20000});
+}
+
+/* search (OpenStreetMap Nominatim) */
+let sT;
+const res=$('results');
+$('q').addEventListener('input',()=>{const v=$('q').value.trim();$('clr').style.display=v?'grid':'none';clearTimeout(sT);if(v.length<3){res.style.display='none';return}sT=setTimeout(()=>search(v),650)});
+$('sform').addEventListener('submit',e=>{e.preventDefault();const v=$('q').value.trim();if(v)search(v);$('q').blur()});
+$('clr').onclick=()=>{$('q').value='';$('clr').style.display='none';res.style.display='none'};
+async function search(v){
+  const c=pos||map.getCenter();const lat=c.lat??c[0],lng=c.lng??c[1];
+  const u='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=7&countrycodes=in&q='+encodeURIComponent(v)+'&viewbox='+[lng-1.5,lat+1.5,lng+1.5,lat-1.5].join(',');
+  try{
+    const r=await fetch(u,{headers:{'Accept-Language':'en'}});const j=await r.json();
+    if(!j.length){res.innerHTML='<button disabled><b>No places found</b><small>Try a town name or landmark</small></button>';res.style.display='block';return}
+    res.innerHTML=j.map((p,i)=>`<button data-i="${i}"><b>${esc(p.name||p.display_name.split(',')[0])}</b><small>${esc(p.display_name)}</small></button>`).join('');
+    res.style.display='block';
+    res.querySelectorAll('button[data-i]').forEach(b=>b.onclick=()=>{const p=j[+b.dataset.i];res.style.display='none';$('q').blur();pick({name:p.name||p.display_name.split(',')[0],lat:+p.lat,lng:+p.lon})});
+  }catch(e){toast('Search needs internet. Check the iPad hotspot.')}
+}
+
+/* places */
+function places(){
+  const ps=store.get('places',[]);
+  $('places').innerHTML=ps.map((p,i)=>`<button class="chip" data-i="${i}">${esc(p.name)}</button>`).join('')+(ps.length?'':'<button class="chip add" disabled>Search a place, then tap Save to pin it here</button>');
+  $('places').querySelectorAll('[data-i]').forEach(b=>{
+    let held=0,ht;
+    b.addEventListener('pointerdown',()=>{held=0;ht=setTimeout(()=>{held=1;removePlace(+b.dataset.i)},800)});
+    b.addEventListener('pointerup',()=>clearTimeout(ht));b.addEventListener('pointerleave',()=>clearTimeout(ht));
+    b.addEventListener('click',()=>{if(!held)pick(ps[+b.dataset.i])});
+  });
+}
+function removePlace(i){const ps=store.get('places',[]);const p=ps.splice(i,1)[0];store.set('places',ps);places();toast('Removed '+(p?.name||'place'))}
+places();
+
+/* route (OSRM) */
+const fmtD=m=>m>=1000?(m/1000).toFixed(m>=10000?0:1)+' km':Math.round(m/10)*10+' m';
+const fmtT=s=>{const m=Math.round(s/60);return m>=60?Math.floor(m/60)+' h '+(m%60)+' min':m+' min'};
+async function pick(p){
+  dest=p;
+  if(destM)destM.remove();destM=L.marker([p.lat,p.lng],{icon:destIcon}).addTo(map);
+  if(route){route.remove();route=null}
+  $('places').style.display='none';$('trip').style.display='flex';
+  $('tname').textContent=p.name;$('tmeta').textContent=pos?'Finding the route…':'Waiting for your location';
+  const saved=store.get('places',[]).some(x=>Math.abs(x.lat-p.lat)<1e-5&&Math.abs(x.lng-p.lng)<1e-5);
+  $('tsave').style.display=saved?'none':'';
+  setFollow(false);
+  if(!pos){map.setView([p.lat,p.lng],15);return}
+  try{
+    const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${pos[1]},${pos[0]};${p.lng},${p.lat}?overview=full&geometries=geojson`);
+    const j=await r.json();const rt=j.routes&&j.routes[0];if(!rt)throw 0;
+    const line=rt.geometry.coordinates.map(c=>[c[1],c[0]]);
+    route=L.layerGroup([L.polyline(line,{color:'#3ef2c8',weight:12,opacity:.18}),L.polyline(line,{color:'#3ef2c8',weight:5,opacity:.95})]).addTo(map);
+    map.fitBounds(L.latLngBounds(line),{paddingTopLeft:[40,100],paddingBottomRight:[40,110]});
+    const eta=new Date(Date.now()+rt.duration*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+    $('tmeta').innerHTML=`<em>${fmtT(rt.duration)}</em> · ${fmtD(rt.distance)} · arrive ${esc(eta)}`;
+  }catch(e){$('tmeta').textContent='Route preview unavailable. Go still works.';map.setView([p.lat,p.lng],14)}
+}
+function endTrip(){dest=null;if(destM){destM.remove();destM=null}if(route){route.remove();route=null}$('trip').style.display='none';$('places').style.display='flex';setFollow(true)}
+$('tclose').onclick=endTrip;
+$('tsave').onclick=()=>{if(!dest)return;const ps=store.get('places',[]);ps.push({name:dest.name.slice(0,30),lat:dest.lat,lng:dest.lng});store.set('places',ps);places();$('tsave').style.display='none';toast('Saved. Hold a saved place for a second to remove it.')};
+$('tgo').onclick=()=>{
+  if(!dest)return;
+  const app=store.get('navapp','google');
+  const url=app==='apple'?`https://maps.apple.com/?daddr=${dest.lat},${dest.lng}&dirflg=d`:`https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lng}&travelmode=driving&dir_action=navigate`;
+  location.href=url;
+};
+
+/* ---------- Spotify (Web API, PKCE) ---------- */
+const REDIR=location.origin+location.pathname;
+$('redir').textContent=REDIR;
+const SCOPES='user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-read-collaborative';
+const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function login(cid){
+  const v=b64u(crypto.getRandomValues(new Uint8Array(48)));
+  const ch=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+  store.set('cid',cid);sessionStorage.setItem('drive.v',v);store.set('pkce',v);
+  location.href='https://accounts.spotify.com/authorize?'+new URLSearchParams({client_id:cid,response_type:'code',redirect_uri:REDIR,code_challenge_method:'S256',code_challenge:ch,scope:SCOPES});
+}
+async function tokenReq(body){
+  const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(body)});
+  const j=await r.json();if(!r.ok)throw new Error(j.error_description||j.error||'token');
+  const t={access:j.access_token,refresh:j.refresh_token||store.get('tok',{}).refresh,exp:Date.now()+(j.expires_in-60)*1000};
+  store.set('tok',t);return t;
+}
+async function handleRedirect(){
+  const p=new URLSearchParams(location.search);
+  if(!p.has('code')&&!p.has('error'))return;
+  history.replaceState(null,'',REDIR);
+  if(p.has('error')){toast('Spotify sign-in was cancelled');return}
+  if(!store.get('pkce','')){showCode(p.get('code'));return}
+  await exchange(p.get('code'));
+}
+async function exchange(code){
+  try{await tokenReq({grant_type:'authorization_code',code,redirect_uri:REDIR,client_id:store.get('cid',''),code_verifier:store.get('pkce','')});store.del('pkce');toast('Spotify connected');return true}
+  catch(e){toast('Spotify sign-in failed: '+e.message);return false}
+}
+function showCode(code){
+  $('music').innerHTML=`<div class="connect"><div style="font-size:22px;font-weight:600">Almost done</div><p>Spotify sent the sign-in back to this window. Copy this code, go back to the Drive app, tap Connect Spotify, and paste it in the code box at the bottom. Don't press Connect again.</p><div class="copy" style="width:100%"><code>${esc(code)}</code><button class="btn" id="ccopy">Copy</button></div></div>`;
+  $('ccopy').onclick=async()=>{try{await navigator.clipboard.writeText(code);toast('Copied. Now switch back to Drive.')}catch(e){toast('Press and hold the code to copy it')}};
+  window.__codeShown=1;
+}
+async function token(){
+  let t=store.get('tok',null);if(!t)return null;
+  if(Date.now()>t.exp){try{t=await tokenReq({grant_type:'refresh_token',refresh_token:t.refresh,client_id:store.get('cid','')})}catch(e){store.del('tok');return null}}
+  return t.access;
+}
+async function api(path,opt={}){
+  const tk=await token();if(!tk)throw {status:401};
+  const r=await fetch('https://api.spotify.com/v1'+path,{...opt,headers:{Authorization:'Bearer '+tk,'Content-Type':'application/json',...(opt.headers||{})}});
+  if(r.status===204)return null;
+  const txt=await r.text();let j=null;try{j=txt?JSON.parse(txt):null}catch(e){}
+  if(!r.ok)throw {status:r.status,reason:j?.error?.reason,msg:j?.error?.message};
+  return j;
+}
+
+const IC={
+  prev:'<svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>',
+  next:'<svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>',
+  play:'<svg viewBox="0 0 24 24"><path d="M7 4v16l14-8z"/></svg>',
+  pause:'<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
+  shuf:'<svg viewBox="0 0 24 24"><path d="M17 3l4 4-4 4V8h-2.6l-7 9H3v-2h3.4l7-9H17zM3 7h4.4l2.3 3-1.3 1.6L6.4 9H3zm14 8v-3l4 4-4 4v-3h-3.6l-2.2-2.8 1.3-1.6 1.9 2.4z"/></svg>',
+  note:'<svg viewBox="0 0 24 24" fill="#3ef2c8"><path d="M9 3v11.3A4 4 0 1 0 11 18V8h8V3z"/></svg>',
+  gear:'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#7d8996" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 14H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>'
+};
+let st=null,lists=null,pollT=null,busy=false;
+const mmss=ms=>{const s=Math.max(0,Math.floor(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function drawConnect(){
+  $('music').innerHTML=`<div class="connect">${IC.note}<div style="font-size:24px;font-weight:600">Music</div><p>Connect Spotify once to see what's playing and control it from here. Or just open the Spotify app.</p><div class="row"><button class="btn" id="mconn">Connect Spotify</button><a class="btn alt" href="https://open.spotify.com/">Open Spotify</a></div></div>`;
+  $('mconn').onclick=openSheet;
+}
+function drawPlayer(){
+  const it=st?.item;const img=it?.album?.images?.[1]?.url||it?.album?.images?.[0]?.url||it?.images?.[0]?.url;
+  const playing=!!st?.is_playing;
+  $('music').innerHTML=`
+    <div class="np">
+      <div class="art">${img?`<img src="${esc(img)}" alt="">`:IC.note}</div>
+      <div class="meta">
+        <div class="title">${esc(it?.name||'Nothing playing')}</div>
+        <div class="artist">${esc(it?(it.artists||[]).map(a=>a.name).join(', ')||it.show?.name||'':'Pick a playlist below or open Spotify')}</div>
+        <div class="dev">${st?.device?esc('Playing on '+st.device.name):''}</div>
+      </div>
+      <button id="mset" aria-label="Spotify settings" style="align-self:flex-start;width:44px;height:44px;display:grid;place-items:center">${IC.gear}</button>
+    </div>
+    <div class="bar"><i id="prog"></i></div>
+    <div class="times"><span id="tpos">0:00</span><span>${it?mmss(it.duration_ms):'0:00'}</span></div>
+    <div class="ctrls">
+      <button class="sm ${st?.shuffle_state?'on':''}" id="cshuf" aria-label="Shuffle">${IC.shuf}</button>
+      <button id="cprev" aria-label="Previous">${IC.prev}</button>
+      <button class="pp" id="cpp" aria-label="${playing?'Pause':'Play'}">${playing?IC.pause:IC.play}</button>
+      <button id="cnext" aria-label="Next">${IC.next}</button>
+      <a class="sm" href="https://open.spotify.com/" aria-label="Open Spotify app" style="width:64px;height:64px;display:grid;place-items:center"><svg viewBox="0 0 24 24" style="width:24px;height:24px;fill:#7d8996"><path d="M14 3h7v7h-2V6.4l-8.3 8.3-1.4-1.4L17.6 5H14zM5 5h6v2H5v12h12v-6h2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg></a>
+    </div>
+    <div class="lists"><h3>Your playlists</h3><div class="grid" id="grid">${drawLists()}</div></div>`;
+  $('mset').onclick=openSheet;
+  $('cpp').onclick=()=>cmd(playing?'PUT':'PUT',playing?'/me/player/pause':'/me/player/play');
+  $('cnext').onclick=()=>cmd('POST','/me/player/next');
+  $('cprev').onclick=()=>cmd('POST','/me/player/previous');
+  $('cshuf').onclick=()=>cmd('PUT','/me/player/shuffle?state='+(!st?.shuffle_state));
+  $('grid').querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>playList(b.dataset.u));
+  prog();
+}
+function drawLists(){
+  if(!lists)return '<span style="color:var(--dim);font-size:14px">Loading…</span>';
+  if(!lists.length)return '<span style="color:var(--dim);font-size:14px">No playlists found</span>';
+  return lists.map(p=>{const im=p.images?.[p.images.length-1]?.url||p.images?.[0]?.url;return `<button class="pl" data-u="${esc(p.uri)}">${im?`<img src="${esc(im)}" alt="">`:'<i></i>'}<span>${esc(p.name)}</span></button>`}).join('');
+}
+let base=0,baseAt=0;
+function prog(){
+  const it=st?.item;if(!it||!$('prog'))return;
+  const p=Math.min(it.duration_ms,base+(st.is_playing?Date.now()-baseAt:0));
+  $('prog').style.width=(p/it.duration_ms*100)+'%';$('tpos').textContent=mmss(p);
+}
+setInterval(prog,1000);
+let lastKey='';
+async function poll(){
+  try{
+    const s=await api('/me/player?additional_types=episode');
+    st=s;base=s?.progress_ms||0;baseAt=Date.now();
+    const key=[s?.item?.id,s?.is_playing,s?.shuffle_state,s?.device?.id,!!lists].join('|');
+    if(key!==lastKey||!$('prog')){lastKey=key;drawPlayer()}else prog();
+  }catch(e){
+    if(e.status===401){drawConnect();clearInterval(pollT);pollT=null}
+  }
+}
+async function loadLists(){try{const j=await api('/me/playlists?limit=30');lists=(j?.items||[]).filter(Boolean)}catch(e){lists=[]}lastKey='';poll()}
+async function device(){
+  const d=await api('/me/player/devices');const ds=d?.devices||[];
+  return ds.find(x=>x.is_active)||ds.find(x=>/ipad|tablet/i.test(x.type+' '+x.name))||ds[0]||null;
+}
+async function cmd(method,path,body){
+  if(busy)return;busy=true;
+  try{await api(path,{method,body:body?JSON.stringify(body):undefined})}
+  catch(e){
+    if(e.status===404||e.reason==='NO_ACTIVE_DEVICE'){
+      try{const d=await device();if(d){await api('/me/player',{method:'PUT',body:JSON.stringify({device_ids:[d.id],play:true})});toast('Playing on '+d.name)}else noDevice()}catch(x){noDevice()}
+    }else if(e.status===403){toast(e.reason==='PREMIUM_REQUIRED'?'Spotify Premium is needed to control playback':'Spotify did not allow that right now')}
+    else toast('Could not reach Spotify')
+  }
+  busy=false;setTimeout(poll,450);
+}
+async function playList(uri){
+  if(busy)return;busy=true;
+  try{
+    let d=st?.device;if(!d)d=await device();
+    if(!d){noDevice();busy=false;return}
+    await api('/me/player/play?device_id='+encodeURIComponent(d.id),{method:'PUT',body:JSON.stringify({context_uri:uri})});
+  }catch(e){e.status===404?noDevice():toast(e.reason==='PREMIUM_REQUIRED'?'Spotify Premium is needed to control playback':'Could not start that playlist')}
+  busy=false;setTimeout(poll,600);
+}
+function noDevice(){toast('Open the Spotify app once and play anything, then come back here')}
+function startSpotify(){if(pollT)return;poll();loadLists();pollT=setInterval(poll,3000)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&store.get('tok',null))poll()});
+
+/* sheet */
+function openSheet(){$('cid').value=store.get('cid','');$('signout').style.display=store.get('tok',null)?'block':'none';$('sheet').classList.add('open')}
+$('scancel').onclick=()=>$('sheet').classList.remove('open');
+$('ssave').onclick=()=>{const c=$('cid').value.trim();if(!/^[0-9a-f]{32}$/i.test(c)){toast('That Client ID does not look right. It is 32 letters and numbers.');return}login(c)};
+$('sout').onclick=()=>{store.del('tok');$('sheet').classList.remove('open');clearInterval(pollT);pollT=null;st=null;drawConnect()};
+$('pgo').onclick=async()=>{const c=$('pcode').value.trim();if(!c)return;if(!store.get('pkce','')){toast('Tap Connect first, then paste the code you get');return}if(await exchange(c)){$('pcode').value='';$('sheet').classList.remove('open');startSpotify()}};
+$('copyr').onclick=async()=>{try{await navigator.clipboard.writeText(REDIR);toast('Copied')}catch(e){toast('Press and hold the address to copy it')}};
+
+(async()=>{await handleRedirect();if(window.__codeShown)return;if(await token())startSpotify();else drawConnect()})();
+}
+</script>
+</body>
+</html>
