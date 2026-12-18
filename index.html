@@ -27,8 +27,11 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 @media (orientation:portrait){.app{grid-template-columns:1fr;grid-template-rows:minmax(0,1.3fr) minmax(0,1fr)}}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);position:relative;overflow:hidden}
 /* map */
-#mapwrap{display:flex;flex-direction:column}
-#map{flex:1;background:#0b0e12}
+#mapwrap{display:block}
+#map{position:absolute;inset:0;background:#0b0e12;transition:transform .7s ease-out}
+.attr{position:absolute;z-index:540;right:16px;bottom:1px;font-size:10px;color:#55606c;pointer-events:none}
+#orient{position:absolute;z-index:560;right:14px;top:126px;display:none;width:auto;padding:0 16px;font-size:14px;gap:8px}
+#orient svg{width:22px;height:22px}
 .leaflet-container{background:#0b0e12;font-family:inherit}
 .leaflet-control-attribution{background:rgba(6,8,11,.6)!important;color:#55606c!important;font-size:10px!important}
 .leaflet-control-attribution a{color:#6f7c89!important}
@@ -140,6 +143,8 @@ ol li{margin:4px 0}
 <div class="app">
   <section class="card" id="mapwrap">
     <div id="map"></div>
+    <div class="attr">© OpenStreetMap © CARTO</div>
+    <button class="iconbtn" id="orient" aria-label="Switch map direction"><svg viewBox="0 0 24 24"><path d="M12 3 8 13h8z" fill="#ff6b6b" stroke="none"/><path d="M12 21l4-8H8z"/></svg><span id="olab"></span></button>
     <div class="mapbar" id="mapbar">
       <form class="search" id="sform" autocomplete="off">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7d8996" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -153,6 +158,7 @@ ol li{margin:4px 0}
     <div class="trip" id="trip">
       <div class="t"><div class="n" id="tname"></div><div class="m" id="tmeta"></div></div>
       <button class="ghost" id="tsave">Save</button>
+      <button class="ghost" id="topen">Open in</button>
       <button class="ghost" id="tclose" aria-label="End route">End</button>
       <button class="go" id="tgo">Go</button>
     </div>
@@ -160,7 +166,7 @@ ol li{margin:4px 0}
     <div class="trip" id="navbot">
       <div class="t"><div class="n" id="nrem"></div><div class="m" id="nmeta"></div></div>
       <button class="ghost" id="nmute"></button>
-      <button class="ghost" id="ngoog">Google Maps</button>
+      <button class="ghost" id="ngoog">Open in</button>
       <button class="go" id="nend">End</button>
     </div>
   </section>
@@ -215,6 +221,11 @@ ol li{margin:4px 0}
   </div>
 </div></div>
 
+<div class="sheet" id="osheet"><div class="box" style="width:min(420px,100%)">
+  <h2>Open This Route In</h2>
+  <p>Drive keeps the route here too. Come back any time.</p>
+  <div class="row" style="flex-direction:column;align-items:stretch;justify-content:flex-start"><button class="btn" id="ogoog" type="button" style="justify-content:center">Google Maps</button><button class="btn" id="oapple" type="button" style="justify-content:center">Apple Maps</button><button class="btn alt" id="ocancel" type="button" style="justify-content:center">Cancel</button></div>
+</div></div>
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -244,7 +255,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 /* ---------- map ---------- */
 const last=store.get('last',null);
-const map=L.map('map',{zoomControl:false,attributionControl:true}).setView(last||[11.0,78.0],last?15:7);
+const map=L.map('map',{zoomControl:false,attributionControl:false}).setView(last||[11.0,78.0],last?15:7);
 L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=cb1_5s4m_1_5fbe4146721f1e643cbb73da',{subdomains:'abcd',maxZoom:20,attribution:'© OpenStreetMap © CARTO'}).addTo(map);
 const meIcon=L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[26,26],iconAnchor:[13,13]});
 const destIcon=L.divIcon({className:'',html:'<div class="dest"></div>',iconSize:[18,18],iconAnchor:[9,9]});
@@ -255,6 +266,7 @@ function applyPos(lat,lng,heading,acc){
   if(!me)me=L.marker(pos,{icon:meIcon,interactive:false,zIndexOffset:1000}).addTo(map);else me.setLatLng(pos);
   const el=me.getElement()?.querySelector('.me');
   if(el){if(heading!=null&&!isNaN(heading)){el.classList.add('dir');el.style.transform=`rotate(${heading}deg)`}else el.classList.remove('dir')}
+  turnMap(heading);
   if(nav){navUpdate(pos,acc);if(follow)map.setView(pos,Math.max(map.getZoom(),16),{animate:true})}
   else if(follow&&!route)map.panTo(pos,{animate:true});
 }
@@ -338,13 +350,17 @@ async function pick(p){
 function endTrip(){if(nav)endNav(false);dest=null;if(destM){destM.remove();destM=null}if(route){route.remove();route=null}$('trip').style.display='none';$('places').style.display='flex';setFollow(true)}
 $('tclose').onclick=endTrip;
 $('tsave').onclick=()=>{if(!dest)return;const ps=store.get('places',[]);ps.push({name:dest.name.slice(0,30),lat:dest.lat,lng:dest.lng});store.set('places',ps);places();$('tsave').style.display='none';toast('Saved. Hold a saved place for a second to remove it.')};
-function openExternal(){
-  if(!dest)return;
-  const app=store.get('navapp','google');
+function openExternal(app){
+  if(!dest)return;$('osheet').classList.remove('open');
   location.href=app==='apple'?`https://maps.apple.com/?daddr=${dest.lat},${dest.lng}&dirflg=d`:`https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lng}&travelmode=driving&dir_action=navigate`;
 }
+function openChooser(){if(dest)$('osheet').classList.add('open')}
+$('topen').onclick=openChooser;
+$('ogoog').onclick=()=>openExternal('google');
+$('oapple').onclick=()=>openExternal('apple');
+$('ocancel').onclick=()=>$('osheet').classList.remove('open');
 $('tgo').onclick=startNav;
-$('ngoog').onclick=openExternal;
+$('ngoog').onclick=openChooser;
 $('nend').onclick=()=>endNav(true);
 $('nmute').onclick=()=>{muted=!muted;store.set('muted',muted);if(muted&&'speechSynthesis' in window)speechSynthesis.cancel();$('nmute').textContent=muted?'Unmute':'Mute'};
 
@@ -406,7 +422,25 @@ function drawRoute(line){
   route=L.layerGroup([L.polyline(line,{color:'#3ef2c8',weight:14,opacity:.18}),L.polyline(line,{color:'#3ef2c8',weight:7,opacity:.95})]).addTo(map);
 }
 function setNavRoute(rt){nav.r=prepRoute(rt);nav.seg=0;nav.along=0;nav.k=Math.min(1,nav.r.steps.length-1);nav.said={};nav.off=0;drawRoute(nav.r.line)}
+/* heading-up: rotate the map element (Leaflet itself has no rotation) */
+let orient=store.get('orient','heading'),rotAng=0,lastHead=null;
+function sizeMap(){
+  const m=$('map'),w=$('mapwrap');
+  if(nav&&orient==='heading'){const W=w.clientWidth,H=w.clientHeight,D=Math.ceil(Math.hypot(W,H));Object.assign(m.style,{inset:'auto',width:D+'px',height:D+'px',left:((W-D)/2)+'px',top:((H-D)/2)+'px'});map.dragging.disable();map.touchZoom.disable()}
+  else{Object.assign(m.style,{inset:'0',width:'',height:'',left:'',top:'',transform:''});rotAng=0;map.dragging.enable();map.touchZoom.enable()}
+  map.invalidateSize({animate:false});if(pos&&nav)map.setView(pos,map.getZoom(),{animate:false});
+}
+function turnMap(h){
+  if(h==null||isNaN(h))return;lastHead=h;
+  if(!nav||orient!=='heading')return;
+  const d=((h-rotAng)%360+540)%360-180;rotAng+=d;$('map').style.transform=`rotate(${-rotAng}deg)`;
+}
+function setOrient(o){orient=o;store.set('orient',o);$('olab').textContent=o==='heading'?'Heading up':'North up';sizeMap();if(o==='heading')turnMap(lastHead)}
+$('orient').onclick=()=>setOrient(orient==='heading'?'north':'heading');
+addEventListener('resize',()=>{if(nav)sizeMap()});
 function navShow(on){
+  $('orient').style.display=on?'flex':'none';$('olab').textContent=orient==='heading'?'Heading up':'North up';
+  setTimeout(sizeMap,0);
   $('mapbar').style.display=on?'none':'flex';$('navtop').style.display=on?'flex':'none';$('navbot').style.display=on?'flex':'none';
   $('trip').style.display=on?'none':(dest?'flex':'none');res.style.display='none';if(on)$('places').style.display='none';
   $('nmute').textContent=muted?'Unmute':'Mute';
