@@ -33,7 +33,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .leaflet-control-attribution{background:rgba(6,8,11,.6)!important;color:#55606c!important;font-size:10px!important}
 .leaflet-control-attribution a{color:#6f7c89!important}
 .leaflet-control-zoom{display:none}
-.me{width:26px;height:26px;border-radius:50%;background:var(--acc);border:4px solid #06080b;box-shadow:0 0 0 8px rgba(62,242,200,.18),0 0 24px rgba(62,242,200,.6)}
+.me{position:relative;transition:transform .5s;width:26px;height:26px;border-radius:50%;background:var(--acc);border:4px solid #06080b;box-shadow:0 0 0 8px rgba(62,242,200,.18),0 0 24px rgba(62,242,200,.6)}
 .dest{width:18px;height:18px;border-radius:50%;background:#fff;border:4px solid #06080b;box-shadow:0 0 0 6px rgba(255,255,255,.15)}
 .mapbar{position:absolute;z-index:500;left:14px;right:14px;top:14px;display:flex;gap:10px}
 .search{flex:1;display:flex;align-items:center;gap:10px;background:rgba(10,13,18,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:18px;padding:0 8px 0 18px;height:60px}
@@ -126,6 +126,13 @@ ol li{margin:4px 0}
 .seg button{flex:1;height:50px;border-radius:14px;border:1px solid var(--line);font-size:15px}
 .seg button.on{border-color:var(--acc);color:var(--acc)}
 #jamshow{text-align:center}
+.me.dir::after{content:'';position:absolute;left:50%;top:-17px;margin-left:-7px;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:11px solid var(--acc)}
+.navtop{position:absolute;z-index:560;left:14px;right:14px;top:14px;display:none;align-items:center;gap:18px;background:rgba(10,13,18,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:22px;padding:14px 22px 14px 14px}
+.navtop .ic{width:78px;height:78px;border-radius:18px;background:var(--acc);display:grid;place-items:center;flex:none}
+.navtop .ic svg{width:48px;height:48px;fill:none;stroke:#04120e;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.navtop .nd{font-size:clamp(30px,3.6vw,44px);font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.navtop .nt{font-size:19px;margin-top:6px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#nend{background:#ff6b6b;color:#1a0606}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -133,7 +140,7 @@ ol li{margin:4px 0}
 <div class="app">
   <section class="card" id="mapwrap">
     <div id="map"></div>
-    <div class="mapbar">
+    <div class="mapbar" id="mapbar">
       <form class="search" id="sform" autocomplete="off">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7d8996" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input id="q" type="search" placeholder="Where to?" enterkeyhint="search">
@@ -148,6 +155,13 @@ ol li{margin:4px 0}
       <button class="ghost" id="tsave">Save</button>
       <button class="ghost" id="tclose" aria-label="End route">End</button>
       <button class="go" id="tgo">Go</button>
+    </div>
+    <div class="navtop" id="navtop"><div class="ic" id="nic"></div><div style="min-width:0"><div class="nd" id="nd"></div><div class="nt" id="nt"></div></div></div>
+    <div class="trip" id="navbot">
+      <div class="t"><div class="n" id="nrem"></div><div class="m" id="nmeta"></div></div>
+      <button class="ghost" id="nmute"></button>
+      <button class="ghost" id="ngoog">Google Maps</button>
+      <button class="go" id="nend">End</button>
     </div>
   </section>
 
@@ -235,14 +249,22 @@ L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=c
 const meIcon=L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[26,26],iconAnchor:[13,13]});
 const destIcon=L.divIcon({className:'',html:'<div class="dest"></div>',iconSize:[18,18],iconAnchor:[9,9]});
 let me=null,pos=null,follow=true,dest=null,destM=null,route=null;
+let simT=null;
+function applyPos(lat,lng,heading,acc){
+  pos=[lat,lng];if(!simT)store.set('last',pos);
+  if(!me)me=L.marker(pos,{icon:meIcon,interactive:false,zIndexOffset:1000}).addTo(map);else me.setLatLng(pos);
+  const el=me.getElement()?.querySelector('.me');
+  if(el){if(heading!=null&&!isNaN(heading)){el.classList.add('dir');el.style.transform=`rotate(${heading}deg)`}else el.classList.remove('dir')}
+  if(nav){navUpdate(pos,acc);if(follow)map.setView(pos,Math.max(map.getZoom(),16),{animate:true})}
+  else if(follow&&!route)map.panTo(pos,{animate:true});
+}
 function setFollow(v){follow=v;$('follow').classList.toggle('on',v);if(v&&pos)map.setView(pos,Math.max(map.getZoom(),15))}
 map.on('dragstart',()=>setFollow(false));
 $('follow').onclick=()=>setFollow(true);
 if('geolocation' in navigator){
   navigator.geolocation.watchPosition(p=>{
-    pos=[p.coords.latitude,p.coords.longitude];store.set('last',pos);
-    if(!me)me=L.marker(pos,{icon:meIcon,interactive:false,zIndexOffset:1000}).addTo(map);else me.setLatLng(pos);
-    if(follow&&!route)map.panTo(pos,{animate:true});
+    if(simT)return;
+    const c=p.coords;applyPos(c.latitude,c.longitude,(c.speed||0)>1.5?c.heading:null,c.accuracy);
   },e=>{if(e.code===1)toast('Allow location for this app in iPad Settings to see where you are')},{enableHighAccuracy:true,maximumAge:3000,timeout:20000});
 }
 
@@ -301,15 +323,136 @@ async function pick(p){
     $('tmeta').innerHTML=`<em>${fmtT(rt.duration)}</em> · ${fmtD(rt.distance)} · arrive ${esc(eta)}`;
   }catch(e){$('tmeta').textContent='Route preview unavailable. Go still works.';map.setView([p.lat,p.lng],14)}
 }
-function endTrip(){dest=null;if(destM){destM.remove();destM=null}if(route){route.remove();route=null}$('trip').style.display='none';$('places').style.display='flex';setFollow(true)}
+function endTrip(){if(nav)endNav(false);dest=null;if(destM){destM.remove();destM=null}if(route){route.remove();route=null}$('trip').style.display='none';$('places').style.display='flex';setFollow(true)}
 $('tclose').onclick=endTrip;
 $('tsave').onclick=()=>{if(!dest)return;const ps=store.get('places',[]);ps.push({name:dest.name.slice(0,30),lat:dest.lat,lng:dest.lng});store.set('places',ps);places();$('tsave').style.display='none';toast('Saved. Hold a saved place for a second to remove it.')};
-$('tgo').onclick=()=>{
+function openExternal(){
   if(!dest)return;
   const app=store.get('navapp','google');
-  const url=app==='apple'?`https://maps.apple.com/?daddr=${dest.lat},${dest.lng}&dirflg=d`:`https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lng}&travelmode=driving&dir_action=navigate`;
-  location.href=url;
-};
+  location.href=app==='apple'?`https://maps.apple.com/?daddr=${dest.lat},${dest.lng}&dirflg=d`:`https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lng}&travelmode=driving&dir_action=navigate`;
+}
+$('tgo').onclick=startNav;
+$('ngoog').onclick=openExternal;
+$('nend').onclick=()=>endNav(true);
+$('nmute').onclick=()=>{muted=!muted;store.set('muted',muted);if(muted&&'speechSynthesis' in window)speechSynthesis.cancel();$('nmute').textContent=muted?'Unmute':'Mute'};
+
+/* ---------- in-app turn-by-turn (OSRM steps, browser speech) ---------- */
+const SIM=location.hash==='#sim';
+const RE=6371000,rad=Math.PI/180;
+function dxy(a,b){return [(b[1]-a[1])*rad*Math.cos((a[0]+b[0])/2*rad)*RE,(b[0]-a[0])*rad*RE]}
+function dist(a,b){const [x,y]=dxy(a,b);return Math.hypot(x,y)}
+function segProj(p,a,b){const [bx,by]=dxy(a,b),[px,py]=dxy(a,p);const L2=bx*bx+by*by;let t=L2?(px*bx+py*by)/L2:0;t=Math.max(0,Math.min(1,t));return {d:Math.hypot(px-t*bx,py-t*by),t}}
+let nav=null,muted=store.get('muted',false);
+function say(t,force){
+  if(muted||!('speechSynthesis' in window))return;
+  try{if(force)speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-IN';u.rate=1;speechSynthesis.speak(u)}catch(e){}
+}
+async function fetchRoute(from,to){
+  const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${from[1]},${from[0]};${to.lng},${to.lat}?overview=full&geometries=geojson&steps=true`);
+  const j=await r.json();const rt=j.routes&&j.routes[0];if(!rt)throw new Error('no route');return rt;
+}
+function prepRoute(rt){
+  const line=rt.geometry.coordinates.map(c=>[c[1],c[0]]);
+  const cum=[0];for(let i=1;i<line.length;i++)cum.push(cum[i-1]+dist(line[i-1],line[i]));
+  let from=0;
+  const steps=rt.legs[0].steps.map(s=>{
+    const m=[s.maneuver.location[1],s.maneuver.location[0]];let bi=from,bd=1e12;
+    for(let i=from;i<line.length;i++){const d=dist(m,line[i]);if(d<bd){bd=d;bi=i}if(d<4)break}
+    from=bi;return {...s,at:cum[bi]};
+  });
+  return {rt,line,cum,total:cum[cum.length-1],steps};
+}
+const ORD=['','first','second','third','fourth','fifth','sixth','seventh','eighth'];
+const COMP=['north','northeast','east','southeast','south','southwest','west','northwest'];
+function side(mod){return mod.includes('left')?'left':mod.includes('right')?'right':''}
+function instr(s){
+  const m=s.maneuver,t=m.type,mod=m.modifier||'',road=s.name||s.ref||'',onto=road?` onto ${road}`:'';
+  if(t==='depart')return `Head ${COMP[Math.round((m.bearing_after||0)/45)%8]}${road?' on '+road:''}`;
+  if(t==='arrive')return `Arrive at ${dest?.name||'your destination'}${side(mod)?', on the '+side(mod):''}`;
+  if(t==='roundabout'||t==='rotary')return `At the roundabout, take the ${m.exit?(ORD[m.exit]||m.exit+'th')+' ':''}exit${onto}`;
+  if(t==='exit roundabout'||t==='exit rotary')return `Exit the roundabout${onto}`;
+  if(mod==='uturn')return `Make a U-turn${onto}`;
+  if(t==='fork')return `Keep ${side(mod)||'straight'}${onto}`;
+  if(t==='merge')return `Merge ${side(mod)||'ahead'}${onto}`;
+  if(t==='on ramp')return `Take the ramp${side(mod)?' on the '+side(mod):''}${onto}`;
+  if(t==='off ramp')return `Take the exit${side(mod)?' on the '+side(mod):''}${onto}`;
+  if(t==='end of road')return `At the end of the road, turn ${side(mod)||'ahead'}${onto}`;
+  if(mod==='straight'||!mod)return `Continue${onto}`;
+  if(mod.startsWith('slight'))return `Keep ${side(mod)}${onto}`;
+  return `Turn ${mod}${onto}`;
+}
+const ANG={straight:0,'slight right':45,right:90,'sharp right':135,uturn:180,'sharp left':-135,left:-90,'slight left':-45};
+function icon(s){
+  const m=s.maneuver;
+  if(m.type==='arrive')return '<svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="4.5"/><path d="M12 13.5V22"/></svg>';
+  if(/roundabout|rotary/.test(m.type))return '<svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="5"/><path d="M12 9V2M8.5 5.5 12 2l3.5 3.5"/></svg>';
+  return `<svg viewBox="0 0 24 24" style="transform:rotate(${ANG[m.modifier]??0}deg)"><path d="M12 21V4M5 11l7-7 7 7"/></svg>`;
+}
+const sayD=d=>d>=950?`${(Math.round(d/100)/10).toString().replace(/\.0$/,'')} kilometres`:`${Math.max(50,Math.round(d/50)*50)} metres`;
+function drawRoute(line){
+  if(route)route.remove();
+  route=L.layerGroup([L.polyline(line,{color:'#3ef2c8',weight:14,opacity:.18}),L.polyline(line,{color:'#3ef2c8',weight:7,opacity:.95})]).addTo(map);
+}
+function setNavRoute(rt){nav.r=prepRoute(rt);nav.seg=0;nav.along=0;nav.k=Math.min(1,nav.r.steps.length-1);nav.said={};nav.off=0;drawRoute(nav.r.line)}
+function navShow(on){
+  $('mapbar').style.display=on?'none':'flex';$('navtop').style.display=on?'flex':'none';$('navbot').style.display=on?'flex':'none';
+  $('trip').style.display=on?'none':(dest?'flex':'none');res.style.display='none';if(on)$('places').style.display='none';
+  $('nmute').textContent=muted?'Unmute':'Mute';
+}
+async function startNav(){
+  if(!dest)return;
+  say('Starting route guidance',true);
+  if(!pos&&SIM){const c=map.getCenter();pos=[c.lat,c.lng]}
+  if(!pos){toast('Drive needs your location for guidance. Allow location for this app in iPad Settings.');return}
+  nav={k:1,seg:0,along:0,off:0,said:{},lastRe:0,arrived:false};
+  navShow(true);$('nd').textContent='';$('nt').textContent='Finding the route…';$('nic').innerHTML='';
+  setFollow(true);map.setView(pos,17);
+  try{setNavRoute(await fetchRoute(pos,dest));navUpdate(pos);if(SIM)startSim()}
+  catch(e){toast('Could not get a route. Check internet, or use Google Maps.');endNav(false)}
+}
+function endNav(spoken){
+  if(simT){clearInterval(simT);simT=null}
+  nav=null;try{speechSynthesis.cancel()}catch(e){}
+  navShow(false);if(spoken&&dest)toast('Guidance ended');
+}
+function reroute(p){
+  if(!nav||Date.now()-nav.lastRe<12000)return;nav.lastRe=Date.now();
+  say('Rerouting',true);$('nt').textContent='Rerouting…';
+  fetchRoute(p,dest).then(rt=>{if(nav){setNavRoute(rt);navUpdate(p)}}).catch(()=>toast('Could not reroute. Check internet.'));
+}
+function navUpdate(p,acc){
+  const n=nav;if(!n||!n.r)return;
+  const {line,cum,steps,total,rt}=n.r;
+  let best={d:1e12};const s0=Math.max(0,n.seg-5),s1=Math.min(line.length-1,n.seg+400);
+  for(let i=s0;i<s1;i++){const q=segProj(p,line[i],line[i+1]);if(q.d<best.d)best={d:q.d,i,along:cum[i]+q.t*(cum[i+1]-cum[i])}}
+  if(best.d>45&&(acc||0)<60){if(++n.off>=3)reroute(p)}
+  else if(best.d<=45){n.off=0;n.seg=best.i;n.along=Math.max(n.along,best.along)}
+  while(n.k<steps.length-1&&steps[n.k].at<=n.along+15)n.k++;
+  const s=steps[n.k],toMan=Math.max(0,s.at-n.along),rem=Math.max(0,total-n.along),txt=instr(s);
+  $('nic').innerHTML=icon(s);$('nd').textContent=fmtD(toMan);$('nt').textContent=txt;
+  const remS=rt.duration*rem/(total||1);
+  $('nrem').textContent=dest?.name||'';
+  $('nmeta').innerHTML=`<em>${fmtT(remS)}</em> · ${fmtD(rem)} · arrive ${esc(new Date(Date.now()+remS*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))}`;
+  const f=n.said[n.k]||(n.said[n.k]={}),prev=n.k>0?steps[n.k].at-steps[n.k-1].at:toMan;
+  if(s.maneuver.type==='arrive'){
+    if(rem<30&&!n.arrived){n.arrived=true;say(`You have arrived at ${dest?.name||'your destination'}`,true);$('nd').textContent='Arrived';setTimeout(()=>{if(nav&&nav.arrived)endNav(false)},20000)}
+    else if(toMan<=250&&toMan>40&&!f.m){f.m=1;say(`In ${sayD(toMan)}, ${txt.charAt(0).toLowerCase()+txt.slice(1)}`)}
+    return;
+  }
+  if(toMan<=600&&toMan>320&&prev>900&&!f.f){f.f=1;say(`In ${sayD(toMan)}, ${txt.charAt(0).toLowerCase()+txt.slice(1)}`)}
+  else if(toMan<=200&&toMan>60&&!f.m){f.m=1;say(`In ${sayD(toMan)}, ${txt.charAt(0).toLowerCase()+txt.slice(1)}`)}
+  else if(toMan<=40&&!f.n){f.n=1;say(txt,true)}
+}
+function startSim(){
+  if(simT)clearInterval(simT);let a=0;
+  simT=setInterval(()=>{
+    if(!nav||!nav.r){clearInterval(simT);simT=null;return}
+    const {line,cum,total}=nav.r;a=Math.min(total,Math.max(a,nav.along)+18);
+    let i=0;while(i<cum.length-2&&cum[i+1]<a)i++;
+    const t=(a-cum[i])/((cum[i+1]-cum[i])||1),q=[line[i][0]+(line[i+1][0]-line[i][0])*t,line[i][1]+(line[i+1][1]-line[i][1])*t];
+    const [x,y]=dxy(line[i],line[i+1]);applyPos(q[0],q[1],(Math.atan2(x,y)/rad+360)%360,5);
+  },1000);
+}
 
 /* ---------- Spotify (Web API, PKCE) ---------- */
 const REDIR=location.origin+location.pathname;
